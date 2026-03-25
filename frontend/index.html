@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lofi Ambient Mixer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #1a1a2e;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #app {
+      background: #16213e;
+      border-radius: 16px;
+      padding: 2rem;
+      width: 380px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      margin-bottom: 1.5rem;
+      color: #a8b2d8;
+      text-align: center;
+      letter-spacing: 0.05em;
+    }
+
+    section {
+      background: #0f3460;
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    section:last-child { margin-bottom: 0; }
+
+    .section-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #7b8cbc;
+      margin-bottom: 0.6rem;
+    }
+
+    #now-playing {
+      font-size: 0.95rem;
+      color: #ccd6f6;
+      margin-bottom: 0.75rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #status-msg {
+      font-size: 0.8rem;
+      color: #7b8cbc;
+      text-align: center;
+      margin-top: 0.5rem;
+      min-height: 1.2em;
+    }
+
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .vol-icon {
+      font-size: 1.1rem;
+      flex-shrink: 0;
+      width: 1.4rem;
+      text-align: center;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: #1a1a2e;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #64ffda;
+      cursor: pointer;
+    }
+
+    input[type=range]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #64ffda;
+      cursor: pointer;
+      border: none;
+    }
+
+    select {
+      width: 100%;
+      background: #1a1a2e;
+      color: #ccd6f6;
+      border: 1px solid #2a3a6e;
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9rem;
+      outline: none;
+      cursor: pointer;
+      margin-bottom: 0.75rem;
+      appearance: none;
+    }
+
+    select:focus {
+      border-color: #64ffda;
+    }
+
+#start-hint {
+      font-size: 0.85rem;
+      color: #64ffda;
+      text-align: center;
+      margin-top: 1rem;
+      cursor: pointer;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #start-hint.hidden { display: none; }
+
+    .sleep-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .sleep-row select {
+      flex: 1;
+      margin-bottom: 0;
+    }
+
+    #sleep-cancel {
+      background: none;
+      border: 1px solid #2a3a6e;
+      border-radius: 8px;
+      color: #7b8cbc;
+      padding: 0.5rem 0.6rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    #sleep-cancel:hover { border-color: #64ffda; color: #64ffda; }
+
+    #sleep-countdown {
+      font-size: 0.8rem;
+      color: #64ffda;
+      text-align: right;
+      margin-top: 0.4rem;
+      min-height: 1.1em;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h1>🎵 Lofi Ambient Mixer</h1>
+
+    <section id="lofi-controls">
+      <div class="section-label">Lofi Track</div>
+      <div id="now-playing">Loading…</div>
+      <div class="volume-row">
+        <span class="vol-icon">🎵</span>
+        <input type="range" id="lofi-volume" min="0" max="1" step="0.01" value="0.8">
+      </div>
+    </section>
+
+    <section id="channel-controls">
+      <div class="section-label">Mix-in Channel</div>
+      <select id="channel-select">
+        <option value="">No mix-in</option>
+      </select>
+      <div class="volume-row">
+        <span class="vol-icon">🌧️</span>
+        <input type="range" id="channel-volume" min="0" max="1" step="0.01" value="0.5">
+      </div>
+    </section>
+
+    <section id="sleep-controls">
+      <div class="section-label">Sleep Timer</div>
+      <div class="sleep-row">
+        <select id="sleep-select">
+          <option value="">Off</option>
+          <option value="900">15 minutes</option>
+          <option value="1800">30 minutes</option>
+          <option value="2700">45 minutes</option>
+          <option value="3600">1 hour</option>
+          <option value="5400">1.5 hours</option>
+          <option value="7200">2 hours</option>
+        </select>
+        <button id="sleep-cancel" title="Cancel timer">✕</button>
+      </div>
+      <div id="sleep-countdown"></div>
+    </section>
+
+    <div id="status-msg"></div>
+    <div id="start-hint">Click anywhere to start</div>
+  </div>
+
+  <script>
+    'use strict';
+
+    const state = {
+      tracks: [],
+      shuffledQueue: [],
+      currentTrackIndex: 0,
+
+      channels: [],
+      selectedChannelId: null,
+
+      audioCtx: null,
+      lofiGain: null,
+      channelGain: null,
+      masterGain: null,
+
+      currentSource: null,
+      nextSource: null,
+      crossFadeDuration: 2.5,
+
+      channelAudio: null,
+      channelSourceNode: null,
+      reconnectTimer: null,
+
+      sleepTimer: null,
+      sleepEndsAt: null,
+      sleepCountdownInterval: null,
+
+      started: false,
+    };
+
+    // ---- Persistent storage (graceful no-op if unavailable) ----
+
+    const storage = (() => {
+      try {
+        const s = window.localStorage;
+        s.setItem('__chk', '1');
+        s.removeItem('__chk');
+        return { get: k => s.getItem(k), set: (k, v) => s.setItem(k, v) };
+      } catch (_) {
+        return { get: () => null, set: () => {} };
+      }
+    })();
+
+    // Restore slider positions immediately so buildAudioGraph() picks them up.
+    (function restoreVolumes() {
+      const lofi = storage.get('lofimixin.vol.lofi');
+      const ch   = storage.get('lofimixin.vol.channel');
+      if (lofi !== null) document.getElementById('lofi-volume').value   = lofi;
+      if (ch   !== null) document.getElementById('channel-volume').value = ch;
+    })();
+
+    // ---- Utilities ----
+
+    function setStatus(msg) {
+      document.getElementById('status-msg').textContent = msg;
+    }
+
+    function showError(msg) {
+      setStatus('⚠ ' + msg);
+    }
+
+    // ---- Shuffle ----
+
+    function refillQueue() {
+      state.shuffledQueue = [...state.tracks].sort(() => Math.random() - 0.5);
+      state.currentTrackIndex = 0;
+    }
+
+    function nextTrack() {
+      state.currentTrackIndex++;
+      if (state.currentTrackIndex >= state.shuffledQueue.length) {
+        refillQueue();
+      }
+      return state.shuffledQueue[state.currentTrackIndex];
+    }
+
+    // ---- Audio graph ----
+
+    function buildAudioGraph() {
+      state.audioCtx   = new AudioContext();
+      state.lofiGain   = state.audioCtx.createGain();
+      state.channelGain = state.audioCtx.createGain();
+      state.masterGain  = state.audioCtx.createGain();
+
+      state.lofiGain.connect(state.masterGain);
+      state.channelGain.connect(state.masterGain);
+      state.masterGain.connect(state.audioCtx.destination);
+
+      state.masterGain.gain.value  = 1.0;
+      state.lofiGain.gain.value    = parseFloat(document.getElementById('lofi-volume').value);
+      state.channelGain.gain.value = parseFloat(document.getElementById('channel-volume').value);
+    }
+
+    // ---- Lofi playback ----
+
+    async function loadTrack(track) {
+      const resp = await fetch(track.url);
+      if (!resp.ok) throw new Error('fetch failed: ' + resp.status);
+      const ab = await resp.arrayBuffer();
+      return state.audioCtx.decodeAudioData(ab);
+    }
+
+    function playBuffer(buffer, track, startAt) {
+      const fadeGain = state.audioCtx.createGain();
+      fadeGain.gain.setValueAtTime(0, startAt);
+      fadeGain.gain.linearRampToValueAtTime(1, startAt + 0.1);
+      fadeGain.connect(state.lofiGain);
+
+      const source = state.audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(fadeGain);
+
+      const duration = buffer.duration;
+      source.start(startAt);
+
+      document.getElementById('now-playing').textContent = track.filename;
+
+      // Pre-load next track when this one starts
+      const nextT = nextTrack();
+      loadTrack(nextT).then(nextBuf => {
+        const crossStart = startAt + duration - state.crossFadeDuration;
+        const now = state.audioCtx.currentTime;
+        const delay = (crossStart - now) * 1000;
+
+        if (delay < 0) {
+          // Already past cross-fade point
+          startCrossFade(fadeGain, source, nextBuf, nextT, now);
+        } else {
+          setTimeout(() => {
+            startCrossFade(fadeGain, source, nextBuf, nextT, state.audioCtx.currentTime);
+          }, delay);
+        }
+      }).catch(err => {
+        console.error('failed to pre-load next track', err);
+        source.onended = () => loadAndPlay(nextT);
+      });
+
+      return source;
+    }
+
+    function startCrossFade(oldFadeGain, oldSource, newBuf, newTrack, atTime) {
+      const endTime = atTime + state.crossFadeDuration;
+
+      // Fade out old
+      oldFadeGain.gain.cancelScheduledValues(atTime);
+      oldFadeGain.gain.setValueAtTime(oldFadeGain.gain.value, atTime);
+      oldFadeGain.gain.linearRampToValueAtTime(0, endTime);
+
+      // Fade in new
+      const newFadeGain = state.audioCtx.createGain();
+      newFadeGain.gain.setValueAtTime(0, atTime);
+      newFadeGain.gain.linearRampToValueAtTime(1, endTime);
+      newFadeGain.connect(state.lofiGain);
+
+      const newSource = state.audioCtx.createBufferSource();
+      newSource.buffer = newBuf;
+      newSource.connect(newFadeGain);
+      newSource.start(atTime);
+
+      document.getElementById('now-playing').textContent = newTrack.filename;
+
+      // Pre-load next track
+      const nextT = nextTrack();
+      const duration = newBuf.duration;
+      loadTrack(nextT).then(nextBuf2 => {
+        const crossStart = atTime + duration - state.crossFadeDuration;
+        const now2 = state.audioCtx.currentTime;
+        const delay2 = (crossStart - now2) * 1000;
+        if (delay2 < 0) {
+          startCrossFade(newFadeGain, newSource, nextBuf2, nextT, now2);
+        } else {
+          setTimeout(() => {
+            startCrossFade(newFadeGain, newSource, nextBuf2, nextT, state.audioCtx.currentTime);
+          }, delay2);
+        }
+      }).catch(err => {
+        console.error('failed to pre-load next track', err);
+        newSource.onended = () => loadAndPlay(nextT);
+      });
+    }
+
+    function loadAndPlay(track) {
+      loadTrack(track).then(buf => {
+        playBuffer(buf, track, state.audioCtx.currentTime);
+      }).catch(err => {
+        console.error('loadAndPlay failed', err);
+        setStatus('Track load failed, retrying…');
+        setTimeout(() => loadAndPlay(track), 3000);
+      });
+    }
+
+    // ---- Mix-in channel ----
+
+    function stopChannel() {
+      if (state.reconnectTimer) {
+        clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = null;
+      }
+      if (state.channelAudio) {
+        state.channelAudio.pause();
+        state.channelAudio.src = '';
+      }
+      if (state.channelSourceNode) {
+        state.channelSourceNode.disconnect();
+        state.channelSourceNode = null;
+      }
+      state.channelAudio = null;
+    }
+
+    function startChannel(id) {
+      stopChannel();
+      if (!id) return;
+
+      const audio = new Audio();
+      audio.crossOrigin = 'anonymous';
+      audio.src = '/stream/' + id;
+
+      const sourceNode = state.audioCtx.createMediaElementSource(audio);
+      sourceNode.connect(state.channelGain);
+
+      state.channelAudio = audio;
+      state.channelSourceNode = sourceNode;
+
+      audio.play().catch(err => console.warn('channel play failed', err));
+
+      audio.addEventListener('error', () => {
+        if (state.selectedChannelId !== id) return;
+        fetch('/stream/' + id, { signal: AbortSignal.timeout(5000) })
+          .then(resp => {
+            if (!resp.ok) return resp.json().then(data => { throw new Error(data.error || 'HTTP ' + resp.status); });
+            resp.body?.cancel();
+          })
+          .catch(err => setStatus('Channel error: ' + err.message));
+        state.reconnectTimer = setTimeout(() => {
+          if (state.selectedChannelId === id) {
+            audio.src = '/stream/' + id;
+            audio.play().catch(err => console.warn('channel reconnect failed', err));
+          }
+        }, 5000);
+      });
+    }
+
+    // ---- Sleep timer ----
+
+    function formatCountdown(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      return `${m}:${String(s).padStart(2,'0')}`;
+    }
+
+    function cancelSleep() {
+      if (state.sleepTimer) clearTimeout(state.sleepTimer);
+      if (state.sleepCountdownInterval) clearInterval(state.sleepCountdownInterval);
+      state.sleepTimer = null;
+      state.sleepEndsAt = null;
+      state.sleepCountdownInterval = null;
+      document.getElementById('sleep-select').value = '';
+      document.getElementById('sleep-cancel').style.display = 'none';
+      document.getElementById('sleep-countdown').textContent = '';
+    }
+
+    function startSleep(seconds) {
+      cancelSleep();
+      state.sleepEndsAt = Date.now() + seconds * 1000;
+
+      state.sleepCountdownInterval = setInterval(() => {
+        const remaining = Math.max(0, Math.round((state.sleepEndsAt - Date.now()) / 1000));
+        document.getElementById('sleep-countdown').textContent = 'Stops in ' + formatCountdown(remaining);
+      }, 1000);
+
+      const fadeDuration = Math.min(30, seconds); // fade over last 30s (or full duration if shorter)
+      state.sleepTimer = setTimeout(() => {
+        // Fade out master gain over fadeDuration seconds then stop.
+        if (state.masterGain) {
+          const now = state.audioCtx.currentTime;
+          state.masterGain.gain.setValueAtTime(state.masterGain.gain.value, now);
+          state.masterGain.gain.linearRampToValueAtTime(0, now + fadeDuration);
+        }
+        setTimeout(() => {
+          stopChannel();
+          if (state.audioCtx) state.audioCtx.suspend();
+          document.getElementById('sleep-countdown').textContent = 'Sleeping…';
+          document.getElementById('sleep-cancel').style.display = 'none';
+          document.getElementById('sleep-select').value = '';
+          if (state.sleepCountdownInterval) clearInterval(state.sleepCountdownInterval);
+        }, fadeDuration * 1000);
+      }, (seconds - fadeDuration) * 1000);
+
+      document.getElementById('sleep-cancel').style.display = '';
+    }
+
+    document.getElementById('sleep-select').addEventListener('change', e => {
+      const val = parseInt(e.target.value, 10);
+      if (!val) { cancelSleep(); return; }
+      startSleep(val);
+    });
+
+    document.getElementById('sleep-cancel').addEventListener('click', () => {
+      // Restore master gain in case fade had started.
+      if (state.masterGain && state.audioCtx) {
+        state.masterGain.gain.cancelScheduledValues(state.audioCtx.currentTime);
+        state.masterGain.gain.setValueAtTime(1, state.audioCtx.currentTime);
+      }
+      cancelSleep();
+    });
+
+    // ---- UI events ----
+
+    document.getElementById('lofi-volume').addEventListener('input', e => {
+      if (state.lofiGain) state.lofiGain.gain.value = parseFloat(e.target.value);
+      storage.set('lofimixin.vol.lofi', e.target.value);
+    });
+
+    document.getElementById('channel-volume').addEventListener('input', e => {
+      if (state.channelGain) state.channelGain.gain.value = parseFloat(e.target.value);
+      storage.set('lofimixin.vol.channel', e.target.value);
+    });
+
+    document.getElementById('channel-select').addEventListener('change', e => {
+      state.selectedChannelId = e.target.value || null;
+      storage.set('lofimixin.channel', e.target.value);
+      if (state.started) {
+        startChannel(state.selectedChannelId);
+      }
+    });
+
+    // ---- Startup ----
+
+    async function init() {
+      try {
+        const [tracksResp, channelsResp] = await Promise.all([
+          fetch('/tracks'),
+          fetch('/channels'),
+        ]);
+        if (!tracksResp.ok) throw new Error('/tracks: ' + tracksResp.status);
+        if (!channelsResp.ok) throw new Error('/channels: ' + channelsResp.status);
+
+        const tracksData   = await tracksResp.json();
+        const channelsData = await channelsResp.json();
+
+        state.tracks   = tracksData.tracks || [];
+        state.channels = channelsData.channels || [];
+
+        refillQueue();
+
+        const sel = document.getElementById('channel-select');
+        for (const ch of state.channels) {
+          const opt = document.createElement('option');
+          opt.value = ch.id;
+          opt.textContent = ch.name;
+          if (ch.description) opt.title = ch.description;
+          sel.appendChild(opt);
+        }
+
+        const savedChannel = storage.get('lofimixin.channel');
+        if (savedChannel && sel.querySelector(`option[value="${savedChannel}"]`)) {
+          sel.value = savedChannel;
+          state.selectedChannelId = savedChannel;
+          if (state.started) startChannel(savedChannel);
+        }
+
+        document.getElementById('now-playing').textContent =
+          state.tracks.length ? state.shuffledQueue[0].filename : 'No tracks found';
+
+        setStatus(state.tracks.length
+          ? state.tracks.length + ' tracks loaded'
+          : 'No tracks found in configured directory');
+
+      } catch (err) {
+        showError('Startup failed: ' + err.message);
+        throw err;
+      }
+    }
+
+    function onFirstGesture() {
+      if (state.started) return;
+      state.started = true;
+
+      document.getElementById('start-hint').classList.add('hidden');
+
+      buildAudioGraph();
+
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume();
+      }
+
+      if (state.shuffledQueue.length > 0) {
+        loadAndPlay(state.shuffledQueue[0]);
+      } else {
+        setStatus('No tracks to play.');
+      }
+
+      if (state.selectedChannelId) {
+        startChannel(state.selectedChannelId);
+      }
+    }
+
+    document.body.addEventListener('click', onFirstGesture, { once: false });
+
+    // ---- SSE: live channel status ----
+
+    function connectEvents() {
+      const es = new EventSource('/events');
+
+      es.addEventListener('channel', e => {
+        const { id, active } = JSON.parse(e.data);
+        const sel = document.getElementById('channel-select');
+        const opt = sel.querySelector(`option[value="${id}"]`);
+        if (!opt) return;
+
+        if (active) {
+          if (!opt.dataset.origText) opt.dataset.origText = opt.textContent;
+          opt.textContent = '▶ ' + opt.dataset.origText;
+        } else {
+          if (opt.dataset.origText) opt.textContent = opt.dataset.origText;
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        setTimeout(connectEvents, 3000);
+      };
+    }
+
+    connectEvents();
+
+    init().catch(err => console.error('init error', err));
+  </script>
+</body>
+</html>

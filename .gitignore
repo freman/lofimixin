@@ -1,0 +1,38 @@
+# Binary
+lofimixin
+
+# Config (use config.example.yaml as template)
+config.yaml
+
+# Data and audio files
+data/
+*.mp3
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Vim
+*.swp
+*.swo
+*~
+.netrwhist
+tags
+
+# VS Code
+.vscode/
+*.code-workspace

@@ -1,0 +1,67 @@
+server:
+  # Address to listen on.
+  listen: ":8080"
+
+  # Directory containing .mp3 files to play as lofi tracks.
+  # Scanned recursively at startup; tracks are served shuffled.
+  tracks_dir: "./data/tracks"
+
+  # Per-client receive buffer in bytes. Clients that fall behind by more than
+  # this amount are disconnected. Default: 512 KiB.
+  client_buffer_bytes: 524288
+
+  # How long to wait when opening a new upstream connection.
+  upstream_dial_timeout: "15s"
+
+  # Drop and reconnect an upstream that sends no data for this long.
+  upstream_idle_timeout: "30s"
+
+  # Log verbosity: debug, info, warn, error.
+  log_level: "info"
+
+  # Forward browser headers (User-Agent, Referer, Accept, Accept-Language,
+  # Origin) to the upstream when opening a stream connection. Some public
+  # audio stream servers require a browser-like User-Agent to avoid 403
+  # responses. Can be overridden per channel. Default: true.
+  pass_through_headers: true
+
+  # Maximum number of simultaneous upstream connections the server will open.
+  # Additional channels are available to clients that share an already-active
+  # upstream; this limit only applies to opening new ones. Default: 4.
+  max_upstreams: 4
+
+channels:
+  # Each channel proxies one upstream audio stream and exposes it to clients
+  # under a stable local ID. The server makes exactly one upstream connection
+  # per active channel regardless of how many clients are listening.
+
+  - id: "rain"                          # URL-safe: [a-z0-9_-], max 64 chars
+    name: "Rain Ambience"               # Displayed in the UI
+    description: "Gentle rain sounds"   # Optional tooltip in the UI
+    upstream_url: "https://streams.example.org/rain.mp3"
+
+    # Fixed headers always sent to this upstream (e.g. auth tokens).
+    # These take priority over any forwarded browser headers.
+    # headers:
+    #   Authorization: "Bearer my-secret-token"
+    #   Icy-MetaData: "1"
+
+    # Override the global pass_through_headers setting for this channel only.
+    # Omit to inherit the global default.
+    # pass_through_headers: false
+
+  # --- Public stream where browser headers help avoid 403 responses ---
+  - id: "lofi-beats"
+    name: "Lofi Beats Radio"
+    description: "24/7 lofi hip-hop stream"
+    upstream_url: "https://streams.example.org/lofi.mp3"
+    # pass_through_headers: true  (inherited from global)
+
+  # --- Private stream with token auth, no browser header forwarding ---
+  - id: "office-bg"
+    name: "Office Background"
+    description: "Internal background music feed"
+    upstream_url: "http://intranet.example.com/stream/bg.mp3"
+    pass_through_headers: false
+    headers:
+      Authorization: "Bearer xxxxxxxxxxxxxxxx"
