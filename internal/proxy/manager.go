@@ -31,6 +31,7 @@ type Manager struct {
 	bufBytes           int
 	maxUpstreams       int
 	passThroughHeaders bool
+	globalHeaders      map[string]string
 	logger             *slog.Logger
 
 	events *sse.EventStream
@@ -45,6 +46,7 @@ func NewManager(cfg *config.Config, registry channel.Registry, logger *slog.Logg
 		bufBytes:           cfg.Server.ClientBufferBytes,
 		maxUpstreams:       cfg.Server.MaxUpstreams,
 		passThroughHeaders: cfg.Server.PassThroughHeaders,
+		globalHeaders:      cfg.Server.Headers,
 		logger:             logger,
 	}
 
@@ -59,7 +61,6 @@ func NewManager(cfg *config.Config, registry channel.Registry, logger *slog.Logg
 
 	return m
 }
-
 
 // Events returns the SSE handler for the /events endpoint.
 func (m *Manager) Events() http.Handler {
@@ -81,8 +82,14 @@ func (m *Manager) Subscribe(ctx context.Context, id string, browserHeaders http.
 		passThrough = *ch.PassThroughHeaders
 	}
 
-	// Merge fixed channel headers with (optionally) the browser's headers.
-	// Browser headers are applied first so channel headers always win.
+	m.logger.Debug("subscribe",
+		"channel_id", id,
+		"pass_through_headers", passThrough,
+		headersAttr("browser_headers", browserHeaders),
+	)
+
+	// Merge headers in priority order (lowest to highest):
+	//   browser headers < global headers < channel headers
 	merged := make(map[string]string)
 	if passThrough {
 		for k, vs := range browserHeaders {
@@ -91,6 +98,7 @@ func (m *Manager) Subscribe(ctx context.Context, id string, browserHeaders http.
 			}
 		}
 	}
+	maps.Copy(merged, m.globalHeaders)
 	maps.Copy(merged, ch.Headers)
 
 	m.mu.Lock()

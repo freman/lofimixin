@@ -30,6 +30,14 @@ server:
   # upstream; this limit only applies to opening new ones. Default: 4.
   max_upstreams: 4
 
+  # Headers sent to every upstream, applied after browser pass-through headers
+  # but before per-channel headers. Useful for setting a common Referer or
+  # Origin when all your streams come from the same source.
+  #
+  # headers:
+  #   Referer: "https://www.example.com/"
+  #   Origin: "https://www.example.com"
+
 channels:
   # Each channel proxies one upstream audio stream and exposes it to clients
   # under a stable local ID. The server makes exactly one upstream connection
@@ -40,8 +48,8 @@ channels:
     description: "Gentle rain sounds"   # Optional tooltip in the UI
     upstream_url: "https://streams.example.org/rain.mp3"
 
-    # Fixed headers always sent to this upstream (e.g. auth tokens).
-    # These take priority over any forwarded browser headers.
+    # Fixed headers sent to this upstream only.
+    # Priority (lowest to highest): browser headers < global headers < these.
     # headers:
     #   Authorization: "Bearer my-secret-token"
     #   Icy-MetaData: "1"

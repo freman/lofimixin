@@ -8,14 +8,15 @@ import (
 )
 
 type ServerConfig struct {
-	Listen              string   `yaml:"listen"`
-	TracksDir           string   `yaml:"tracks_dir"`
-	ClientBufferBytes   int      `yaml:"client_buffer_bytes"`
-	UpstreamDialTimeout Duration `yaml:"upstream_dial_timeout"`
-	UpstreamIdleTimeout Duration `yaml:"upstream_idle_timeout"`
-	LogLevel            string   `yaml:"log_level"`
-	PassThroughHeaders  bool     `yaml:"pass_through_headers"`
-	MaxUpstreams        int      `yaml:"max_upstreams"`
+	Listen              string            `yaml:"listen"`
+	TracksDir           string            `yaml:"tracks_dir"`
+	ClientBufferBytes   int               `yaml:"client_buffer_bytes"`
+	UpstreamDialTimeout Duration          `yaml:"upstream_dial_timeout"`
+	UpstreamIdleTimeout Duration          `yaml:"upstream_idle_timeout"`
+	LogLevel            string            `yaml:"log_level"`
+	PassThroughHeaders  bool              `yaml:"pass_through_headers"`
+	MaxUpstreams        int               `yaml:"max_upstreams"`
+	Headers             map[string]string `yaml:"headers"`
 }
 
 type ChannelConfig struct {

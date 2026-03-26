@@ -74,6 +74,7 @@ Copy `config.example.yaml` and edit to taste. All fields have sensible defaults 
 | `log_level` | `info` | `debug`, `info`, `warn`, or `error` |
 | `pass_through_headers` | `true` | Forward browser headers (User-Agent, Referer, etc.) to upstreams |
 | `max_upstreams` | `4` | Maximum simultaneous upstream connections |
+| `headers` | - | Headers sent to every upstream (overrides pass-through, overridden by per-channel headers) |
 
 ### Channel options
 
@@ -86,7 +87,7 @@ Copy `config.example.yaml` and edit to taste. All fields have sensible defaults 
 | `headers` | no | Fixed headers always sent to this upstream (e.g. auth tokens) |
 | `pass_through_headers` | no | Override the global setting for this channel (`true`/`false`) |
 
-Fixed `headers` take priority over forwarded browser headers when keys conflict.
+Header priority from lowest to highest: browser pass-through headers, global `headers`, per-channel `headers`. A key set at a higher level always wins.
 
 ### Example
 

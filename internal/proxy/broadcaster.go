@@ -102,6 +102,8 @@ func (b *Broadcaster) run() {
 		req.Header.Set(k, v)
 	}
 
+	b.logger.Debug("upstream request", "channel_id", b.channelID, headersAttr("outgoing_headers", req.Header))
+
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		b.startErr = fmt.Errorf("upstream dial: %w", err)
@@ -123,6 +125,7 @@ func (b *Broadcaster) run() {
 
 	b.upstreamContentType = resp.Header.Get("Content-Type")
 	b.logger.Info("upstream connected", "channel_id", b.channelID, "content_type", b.upstreamContentType)
+	b.logger.Debug("upstream response", "channel_id", b.channelID, "status", resp.StatusCode, headersAttr("response_headers", resp.Header))
 
 	// Signal waiting clients that dial succeeded.
 	close(b.started)
