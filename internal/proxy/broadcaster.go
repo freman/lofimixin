@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,6 +38,9 @@ type Broadcaster struct {
 	upstreamContentType string
 	started             chan struct{}
 	startErr            error
+
+	connectedAtNano atomic.Int64  // unix nanoseconds; 0 = not yet connected
+	bytesReceived   atomic.Uint64 // total bytes read from upstream
 
 	logger  *slog.Logger
 	manager *Manager
@@ -124,6 +128,7 @@ func (b *Broadcaster) run() {
 	}
 
 	b.upstreamContentType = resp.Header.Get("Content-Type")
+	b.connectedAtNano.Store(time.Now().UnixNano())
 	b.logger.Info("upstream connected", "channel_id", b.channelID, "content_type", b.upstreamContentType)
 	b.logger.Debug("upstream response", "channel_id", b.channelID, "status", resp.StatusCode, headersAttr("response_headers", resp.Header))
 
@@ -156,6 +161,7 @@ func (b *Broadcaster) run() {
 		n, err := resp.Body.Read(buf)
 		if n > 0 {
 			lastRead = time.Now()
+			b.bytesReceived.Add(uint64(n))
 			chunk := make([]byte, n)
 			copy(chunk, buf[:n])
 			b.distribute(chunk)

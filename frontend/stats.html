@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>lofimixin - stats</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #1a1a2e;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    #app {
+      background: #16213e;
+      border-radius: 16px;
+      padding: 2rem;
+      width: 100%;
+      max-width: 680px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: #a8b2d8;
+      letter-spacing: 0.05em;
+    }
+
+    a.back {
+      font-size: 0.85rem;
+      color: #64ffda;
+      text-decoration: none;
+    }
+
+    a.back:hover { text-decoration: underline; }
+
+    #empty {
+      color: #7b8cbc;
+      text-align: center;
+      padding: 2rem 0;
+      font-size: 0.9rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th {
+      text-align: left;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #7b8cbc;
+      padding: 0 0.75rem 0.75rem 0;
+      border-bottom: 1px solid #2a3a6e;
+    }
+
+    td {
+      padding: 0.6rem 0.75rem 0.6rem 0;
+      border-bottom: 1px solid #1a2a5e;
+      color: #a8b2d8;
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    td.name { color: #ccd6f6; font-weight: 500; font-variant-numeric: normal; }
+    td.bw   { color: #64ffda; }
+
+    #sse-status {
+      font-size: 0.75rem;
+      color: #7b8cbc;
+      text-align: right;
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="header">
+      <h1>lofimixin stats</h1>
+      <a href="/" class="back">mixer</a>
+    </div>
+    <div id="empty">No active streams</div>
+    <table id="stats-table" hidden>
+      <thead>
+        <tr>
+          <th>Channel</th>
+          <th>Clients</th>
+          <th>Bandwidth</th>
+          <th>Received</th>
+          <th>Uptime</th>
+        </tr>
+      </thead>
+      <tbody id="stats-body"></tbody>
+    </table>
+    <div id="sse-status">connecting...</div>
+  </div>
+
+  <script>
+    'use strict';
+
+    const channels = new Map();
+
+    function fmtBytes(n) {
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MB';
+      return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+    }
+
+    function fmtBandwidth(bps) {
+      if (bps < 1) return '0 B/s';
+      if (bps < 1024) return bps.toFixed(0) + ' B/s';
+      if (bps < 1024 * 1024) return (bps / 1024).toFixed(1) + ' KB/s';
+      return (bps / 1024 / 1024).toFixed(2) + ' MB/s';
+    }
+
+    function fmtDuration(secs) {
+      const h = Math.floor(secs / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      const s = secs % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function cell(text, cls) {
+      const td = document.createElement('td');
+      if (cls) td.className = cls;
+      td.textContent = text;
+      return td;
+    }
+
+    function render() {
+      const empty = document.getElementById('empty');
+      const table = document.getElementById('stats-table');
+      const tbody = document.getElementById('stats-body');
+
+      if (channels.size === 0) {
+        empty.hidden = false;
+        table.hidden = true;
+        return;
+      }
+
+      empty.hidden = true;
+      table.hidden = false;
+
+      tbody.innerHTML = '';
+      const sorted = [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));
+      for (const ch of sorted) {
+        const tr = document.createElement('tr');
+        tr.appendChild(cell(ch.name, 'name'));
+        tr.appendChild(cell(ch.clients, null));
+        tr.appendChild(cell(fmtBandwidth(ch.bytes_per_sec), 'bw'));
+        tr.appendChild(cell(fmtBytes(ch.bytes_received), null));
+        tr.appendChild(cell(fmtDuration(ch.connected_secs), null));
+        tbody.appendChild(tr);
+      }
+    }
+
+    function connectEvents() {
+      const es = new EventSource('/events');
+      document.getElementById('sse-status').textContent = 'live';
+
+      es.addEventListener('stats', e => {
+        const snap = JSON.parse(e.data);
+        for (const ch of snap.channels) {
+          channels.set(ch.id, ch);
+        }
+        render();
+      });
+
+      es.addEventListener('channel', e => {
+        const { id, active } = JSON.parse(e.data);
+        if (!active) {
+          channels.delete(id);
+          render();
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        document.getElementById('sse-status').textContent = 'reconnecting...';
+        setTimeout(connectEvents, 3000);
+      };
+    }
+
+    connectEvents();
+  </script>
+</body>
+</html>

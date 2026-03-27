@@ -47,6 +47,15 @@ func New(
 		if err != nil {
 			return c.String(http.StatusInternalServerError, "frontend not available")
 		}
+
+		return c.HTMLBlob(http.StatusOK, data)
+	})
+	e.GET("/stats", func(c echo.Context) error {
+		data, err := frontendFS.ReadFile("stats.html")
+		if err != nil {
+			return c.String(http.StatusInternalServerError, "frontend not available")
+		}
+
 		return c.HTMLBlob(http.StatusOK, data)
 	})
 	e.GET("/tracks", trackHandler.List)

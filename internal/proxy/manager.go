@@ -21,6 +21,21 @@ type ChannelStatus struct {
 	Active bool   `json:"active"`
 }
 
+// ChannelStats holds a point-in-time snapshot of one active channel.
+type ChannelStats struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Clients       int     `json:"clients"`
+	BytesReceived uint64  `json:"bytes_received"`
+	BytesPerSec   float64 `json:"bytes_per_sec"`
+	ConnectedSecs int64   `json:"connected_secs"`
+}
+
+// StatsSnapshot is emitted over SSE every 2 seconds while channels are active.
+type StatsSnapshot struct {
+	Channels []ChannelStats `json:"channels"`
+}
+
 type Manager struct {
 	mu           sync.Mutex
 	broadcasters map[string]*Broadcaster
@@ -33,6 +48,7 @@ type Manager struct {
 	passThroughHeaders bool
 	globalHeaders      map[string]string
 	logger             *slog.Logger
+	statsCancel        context.CancelFunc
 
 	events *sse.EventStream
 }
@@ -57,7 +73,14 @@ func NewManager(cfg *config.Config, registry channel.Registry, logger *slog.Logg
 		for id := range m.broadcasters {
 			e.Emit(ChannelStatus{ID: id, Active: true}, sse.WithName("channel"))
 		}
+		if len(m.broadcasters) > 0 {
+			e.Emit(m.currentStats(), sse.WithName("stats"))
+		}
 	}))
+
+	statsCtx, statsCancel := context.WithCancel(context.Background())
+	m.statsCancel = statsCancel
+	go m.runStatsTicker(statsCtx)
 
 	return m
 }
@@ -159,8 +182,102 @@ func (m *Manager) emitActive(id string) {
 	m.events.Emit(ChannelStatus{ID: id, Active: true}, sse.WithName("channel"))
 }
 
+// currentStats builds a stats snapshot. Must be called with m.mu held.
+func (m *Manager) currentStats() StatsSnapshot {
+	snapshot := make([]ChannelStats, 0, len(m.broadcasters))
+	for id, b := range m.broadcasters {
+		ch := m.registry[id]
+
+		b.mu.RLock()
+		clients := len(b.clients)
+		b.mu.RUnlock()
+
+		var connectedSecs int64
+		if ts := b.connectedAtNano.Load(); ts != 0 {
+			connectedSecs = int64(time.Since(time.Unix(0, ts)).Seconds())
+		}
+
+		snapshot = append(snapshot, ChannelStats{
+			ID:            id,
+			Name:          ch.Name,
+			Clients:       clients,
+			BytesReceived: b.bytesReceived.Load(),
+			ConnectedSecs: connectedSecs,
+		})
+	}
+
+	return StatsSnapshot{Channels: snapshot}
+}
+
+func (m *Manager) runStatsTicker(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+
+	prevBytes := make(map[string]uint64)
+
+	for {
+		select {
+		case <-ticker.C:
+			m.emitStats(prevBytes)
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (m *Manager) emitStats(prevBytes map[string]uint64) {
+	m.mu.Lock()
+	if len(m.broadcasters) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	type entry struct {
+		b  *Broadcaster
+		ch channel.Channel
+	}
+	entries := make([]entry, 0, len(m.broadcasters))
+	for id, b := range m.broadcasters {
+		entries = append(entries, entry{b: b, ch: m.registry[id]})
+	}
+	m.mu.Unlock()
+
+	snapshot := make([]ChannelStats, 0, len(entries))
+	for _, e := range entries {
+		bytes := e.b.bytesReceived.Load()
+		prev := prevBytes[e.b.channelID]
+		prevBytes[e.b.channelID] = bytes
+
+		e.b.mu.RLock()
+		clients := len(e.b.clients)
+		e.b.mu.RUnlock()
+
+		var connectedSecs int64
+		if ts := e.b.connectedAtNano.Load(); ts != 0 {
+			connectedSecs = int64(time.Since(time.Unix(0, ts)).Seconds())
+		}
+
+		var bps float64
+		if bytes >= prev {
+			bps = float64(bytes-prev) / 2.0
+		}
+
+		snapshot = append(snapshot, ChannelStats{
+			ID:            e.b.channelID,
+			Name:          e.ch.Name,
+			Clients:       clients,
+			BytesReceived: bytes,
+			BytesPerSec:   bps,
+			ConnectedSecs: connectedSecs,
+		})
+	}
+
+	m.events.Emit(StatsSnapshot{Channels: snapshot}, sse.WithName("stats"))
+}
+
 // Shutdown cancels all broadcasters and stops the SSE hub.
 func (m *Manager) Shutdown() {
+	m.statsCancel()
+
 	m.mu.Lock()
 	broadcasters := make([]*Broadcaster, 0, len(m.broadcasters))
 	for _, b := range m.broadcasters {

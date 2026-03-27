@@ -1,6 +1,6 @@
 # lofimixin
 
-A self-hosted lofi ambient mixer. Play a shuffled library of local MP3s and layer in one live ambient audio stream from any HTTP source - all mixed in the browser with independent volume controls and a sleep timer.
+A self-hosted lofi ambient mixer. Play a shuffled library of local MP3s and layer in one live ambient audio stream from any HTTP source - all mixed in the browser with independent volume controls, a sleep timer, and a live stats page.
 
 ![lofimixin UI](main.jpg)
 
@@ -18,7 +18,9 @@ This isn't intended to be hosted as a public service, more for just something on
 - Proxy any number of HTTP audio streams (one upstream connection shared across all clients)
 - Independent volume control for lofi tracks and the mix-in channel
 - Real-time channel status via SSE; the UI shows which streams are currently live
-- Sleep timer with configurable durations and a gentle fade-out
+- Sleep timer with configurable durations and a gentle fade-out; suspends audio and stops streams when done
+- Stop button - fades out and suspends playback; click anywhere to resume
+- Live stats page at `/stats` showing active channels, client counts, bandwidth, and uptime
 - Cap on simultaneous upstream connections (`max_upstreams`) to avoid hammering sources
 - Optional forwarding of browser headers to upstreams that require a browser-like User-Agent
 - Volume preferences saved in the browser (localStorage, fails gracefully if unavailable)
@@ -116,23 +118,31 @@ channels:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/` | Frontend UI |
+| `GET` | `/` | Frontend UI (mixer) |
+| `GET` | `/stats` | Live stats page |
 | `GET` | `/tracks` | List available lofi tracks |
 | `GET` | `/tracks/:id` | Serve a track (supports range requests) |
 | `GET` | `/channels` | List configured channels |
 | `GET` | `/stream/:id` | Proxy a channel's upstream stream |
-| `GET` | `/events` | SSE stream of channel status events |
+| `GET` | `/events` | SSE stream of channel and stats events |
 
 ### SSE events
 
-The `/events` endpoint emits `channel` events whenever an upstream connection opens or closes:
+The `/events` endpoint is used by both the mixer and the stats page. New clients receive current state immediately on connect.
+
+**`channel`** - emitted when an upstream connection opens or closes:
 
 ```
 event: channel
 data: {"id":"rain","active":true}
 ```
 
-New SSE clients receive the current state of all active channels immediately on connect.
+**`stats`** - emitted every 2 seconds while any channel is active:
+
+```
+event: stats
+data: {"channels":[{"id":"rain","name":"Rain","clients":3,"bytes_received":204800,"bytes_per_sec":4096.0,"connected_secs":42}]}
+```
 
 ## Credits
 
